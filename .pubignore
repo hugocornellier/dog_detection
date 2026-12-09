@@ -53,3 +53,11 @@ example/test/
 
 # Internal working notes: useful in the repo, not to package consumers.
 PARETO_PUSH_PROMPT.md
+
+# Model files: hosted in the models-v1 release (and on Hugging Face) and
+# fetched by DogModels.download() or `dart run dog_detection:download_models`.
+# They stay tracked in git: the web download URL at the models-v1 tag uses them.
+assets/models/*.tflite
+
+# Web test harness for model loading: CI only.
+test_harness/

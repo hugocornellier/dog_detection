@@ -34,6 +34,10 @@ jobs:
         run: flutter pub get
         working-directory: example
 
+      - name: Install web harness dependencies
+        run: flutter pub get
+        working-directory: test_harness/model_loading_web
+
       - name: Verify formatting
         run: dart format --output=none --set-exit-if-changed .
 
@@ -43,6 +47,10 @@ jobs:
       - name: Analyze example app
         run: flutter analyze --fatal-infos .
         working-directory: example
+
+      - name: Analyze web harness
+        run: flutter analyze --fatal-infos .
+        working-directory: test_harness/model_loading_web
 
   build-android:
     name: Build Android (${{ matrix.flutter-channel }})
@@ -73,11 +81,37 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('example/android/**/*.gradle*', 'android/**/*.gradle*') }}
           restore-keys: gradle-${{ runner.os }}-
 
+      - name: Install example dependencies
+        run: flutter pub get
+        working-directory: example
+
+      - name: Cache model files
+        uses: actions/cache@v6
+        with:
+          path: example/assets/dog_detection/models
+          key: dog_detection-models-${{ hashFiles('lib/src/model_loading/dog_detection_model_manifest.dart') }}
+
+      # The package ships no model files. Mode A: with no flags the command
+      # scans example/lib for the API it uses and bundles those models (all
+      # six here, the four animal_detection files included). Files already
+      # present with the right SHA-256 are skipped. `dart run` first runs the
+      # dartcv4 native build hook (OpenCV), up to about 9 minutes cold.
+      - name: Download models
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run dog_detection:download_models
+          test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 6
+
+      # A corrupt NDK download ("Error reading Zip content") fails every later
+      # Gradle build, so purge the NDK before each retry.
       - name: Build APK (debug)
         run: |
           for attempt in 1 2 3; do
             if flutter build apk --debug; then exit 0; fi
-            echo "::warning::APK build attempt $attempt failed (likely flaky NDK download); retrying"
+            echo "::warning::APK build attempt $attempt failed (likely flaky NDK download); purging the NDK and retrying"
+            rm -rf "$ANDROID_HOME"/ndk/* "$ANDROID_HOME"/.temp
             sleep 15
           done
           echo "::error::flutter build apk failed after 3 attempts"
@@ -109,6 +143,29 @@ jobs:
           key: pods-ios-${{ hashFiles('example/ios/Podfile.lock') }}
           restore-keys: pods-ios-
 
+      - name: Install example dependencies
+        run: flutter pub get
+        working-directory: example
+
+      - name: Cache model files
+        uses: actions/cache@v6
+        with:
+          path: example/assets/dog_detection/models
+          key: dog_detection-models-${{ hashFiles('lib/src/model_loading/dog_detection_model_manifest.dart') }}
+
+      # The package ships no model files. Mode A: with no flags the command
+      # scans example/lib for the API it uses and bundles those models (all
+      # six here, the four animal_detection files included). Files already
+      # present with the right SHA-256 are skipped. `dart run` first runs the
+      # dartcv4 native build hook (OpenCV), up to about 9 minutes cold.
+      - name: Download models
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run dog_detection:download_models
+          test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 6
+
       - name: Build iOS (no codesign)
         run: flutter build ios --debug --no-codesign
         working-directory: example
@@ -127,6 +184,29 @@ jobs:
         with:
           channel: ${{ matrix.flutter-channel }}
           cache: true
+
+      - name: Install example dependencies
+        run: flutter pub get
+        working-directory: example
+
+      - name: Cache model files
+        uses: actions/cache@v6
+        with:
+          path: example/assets/dog_detection/models
+          key: dog_detection-models-${{ hashFiles('lib/src/model_loading/dog_detection_model_manifest.dart') }}
+
+      # The package ships no model files. Mode A: with no flags the command
+      # scans example/lib for the API it uses and bundles those models (all
+      # six here, the four animal_detection files included). Files already
+      # present with the right SHA-256 are skipped. `dart run` first runs the
+      # dartcv4 native build hook (OpenCV), up to about 9 minutes cold.
+      - name: Download models
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run dog_detection:download_models
+          test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 6
 
       - name: Build macOS
         run: flutter build macos --debug
@@ -175,6 +255,25 @@ jobs:
           key: opencv-native-linux-dartcv4-${{ steps.dartcv4.outputs.version }}-${{ hashFiles('example/pubspec.yaml') }}
           restore-keys: opencv-native-linux-dartcv4-${{ steps.dartcv4.outputs.version }}-
 
+      - name: Cache model files
+        uses: actions/cache@v6
+        with:
+          path: example/assets/dog_detection/models
+          key: dog_detection-models-${{ hashFiles('lib/src/model_loading/dog_detection_model_manifest.dart') }}
+
+      # The package ships no model files. Mode A: with no flags the command
+      # scans example/lib for the API it uses and bundles those models (all
+      # six here, the four animal_detection files included). Files already
+      # present with the right SHA-256 are skipped. `dart run` first runs the
+      # dartcv4 native build hook (OpenCV), up to about 9 minutes cold.
+      - name: Download models
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run dog_detection:download_models
+          test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 6
+
       - name: Build Linux
         run: flutter build linux --debug
         working-directory: example
@@ -216,6 +315,25 @@ jobs:
           path: example/.dart_tool/hooks_runner/shared
           key: opencv-native-windows-dartcv4-${{ steps.dartcv4.outputs.version }}-${{ hashFiles('example/pubspec.yaml') }}
           restore-keys: opencv-native-windows-dartcv4-${{ steps.dartcv4.outputs.version }}-
+
+      - name: Cache model files
+        uses: actions/cache@v6
+        with:
+          path: example/assets/dog_detection/models
+          key: dog_detection-models-${{ hashFiles('lib/src/model_loading/dog_detection_model_manifest.dart') }}
+
+      # The package ships no model files. Mode A: with no flags the command
+      # scans example/lib for the API it uses and bundles those models (all
+      # six here, the four animal_detection files included). Files already
+      # present with the right SHA-256 are skipped. `dart run` first runs the
+      # dartcv4 native build hook (OpenCV), up to about 9 minutes cold.
+      - name: Download models
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run dog_detection:download_models
+          test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 6
 
       - name: Build Windows
         run: flutter build windows --debug
