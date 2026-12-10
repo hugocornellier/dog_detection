@@ -4,8 +4,10 @@
 // error reason an app can meet, host fallback, and CORS on the default web
 // hosts (raw.githubusercontent.com and Hugging Face).
 //
-// First bundle one file (mode B, `--models`):
-//   dart run dog_detection:download_models --models dog_face_localizer.tflite
+// First bundle two files (mode B, `--models`):
+//   dart run dog_detection:download_models --models dog_face_localizer.tflite,superanimal_ssdlite_float16.tflite
+// (the second is an animal_detection file, so it goes to
+// assets/animal_detection/models/, the folder animal_detection itself uses),
 // then run it with chromedriver on port 4444:
 //   flutter drive --profile --driver=test_driver/integration_test.dart \
 //     --target=integration_test/model_loading_web_test.dart \
@@ -15,7 +17,11 @@
 // public dog_detection.dart library needs FFI.
 // ignore_for_file: implementation_imports
 
+import 'package:animal_detection/src/model_loading/animal_detection_model_loading.dart'
+    as animal
+    show AnimalModels;
 import 'package:dog_detection/src/model_loading/dog_detection_model_loading.dart';
+import 'package:flutter/services.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,9 +29,13 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:integration_test/integration_test.dart';
 
-/// The one file the harness bundles (dog_detection's own, on GitHub and
+/// A file the harness bundles (dog_detection's own, on GitHub and
 /// Hugging Face).
 const String bundledFile = 'dog_face_localizer.tflite';
+
+/// The other file it bundles: an animal_detection file, in
+/// animal_detection's own folder.
+const String bundledAnimalFile = 'superanimal_ssdlite_float16.tflite';
 
 /// A file it downloads: an animal_detection file DogModels routes to
 /// animal_detection's hosts (on GitHub and Hugging Face).
@@ -52,6 +62,12 @@ final String huggingFaceHost = DogModels.defaultHosts.firstWhere(
 
 const Duration _noHang = Duration(minutes: 3);
 
+/// The asset folder of this package's own files.
+const String dogFolder = 'assets/dog_detection/models';
+
+/// The asset folder of the animal_detection files: animal_detection's own.
+const String animalFolder = 'assets/animal_detection/models';
+
 void expectVerified(String name, Uint8List bytes) {
   final entry = DogModels.files.firstWhere((f) => f.name == name);
   expect(bytes.length, entry.sizeBytes, reason: name);
@@ -73,11 +89,45 @@ void main() {
     );
   });
 
-  group('B: one file bundled with download_models --models', () {
-    test('the bundled file loads and is verified', () async {
+  group('B: two files bundled with download_models --models', () {
+    test('the bundled files load and are verified', () async {
       final models = DogModels.bundled();
-      expect(await models.missing([bundledFile, downloadFile]), [downloadFile]);
+      expect(
+        await models.missing([bundledFile, bundledAnimalFile, downloadFile]),
+        [downloadFile],
+      );
       expectVerified(bundledFile, await models.load(bundledFile));
+      expectVerified(bundledAnimalFile, await models.load(bundledAnimalFile));
+    });
+
+    test('the animal file is bundled once, in its owner\'s folder', () async {
+      final assets = (await AssetManifest.loadFromAssetBundle(
+        rootBundle,
+      )).listAssets();
+      expect(assets.where((a) => a.endsWith('.tflite')).toSet(), {
+        '$dogFolder/$bundledFile',
+        '$animalFolder/$bundledAnimalFile',
+      });
+      expect(
+        DogModels.files.firstWhere((f) => f.name == bundledAnimalFile).package,
+        'animal_detection',
+      );
+      // animal_detection's own provider reads the same copy.
+      expectVerified(
+        bundledAnimalFile,
+        await animal.AnimalModels.bundled().load(bundledAnimalFile),
+      );
+      // An explicit directory is the only folder.
+      final explicit = DogModels.bundled(directory: animalFolder);
+      expectVerified(bundledAnimalFile, await explicit.load(bundledAnimalFile));
+      expect(await explicit.isAvailable(bundledFile), isFalse);
+    });
+
+    test('an animal file in the dog folder is the fallback', () async {
+      final bundle = _OldLayoutBundle();
+      final models = DogModels.bundled(bundle: bundle);
+      expectVerified(bundledAnimalFile, await models.load(bundledAnimalFile));
+      expect(bundle.served, ['$dogFolder/$bundledAnimalFile']);
     });
 
     test('an unbundled file fails with notBundled and the fix', () async {
@@ -90,6 +140,16 @@ void main() {
           'dart run dog_detection:download_models --models $downloadFile',
         ),
       );
+      // An animal_detection file: its owner's folder first.
+      expect(error.message, contains('- $animalFolder/\n'));
+      expect(error.message, contains('shared with that package'));
+      expect(error.attempts.map((a) => a.detail), [
+        '$animalFolder/$downloadFile is not in the app bundle.',
+        '$dogFolder/$downloadFile is not in the app bundle.',
+      ]);
+      final own = await _failure(DogModels.bundled().load(excludedFile));
+      expect(own.message, contains('- $dogFolder/\n'));
+      expect(own.message, isNot(contains(animalFolder)));
     });
 
     test('a missing asset folder fails with notBundled', () async {
@@ -139,6 +199,22 @@ void main() {
       expect(await models.isAvailable(bundledFile), isFalse);
       expect(await models.isAvailable(downloadFile), isTrue);
       await models.clearCache();
+      expect(await models.isAvailable(downloadFile), isFalse);
+    });
+
+    test('the browser cache is shared with animal_detection', () async {
+      final client = _CountingClient();
+      addTearDown(client.close);
+      final models = DogModels.download(httpClient: client);
+      expectVerified(
+        downloadFile,
+        await models.load(downloadFile).timeout(_noHang),
+      );
+      expect(client.requests, 1);
+      final owner = animal.AnimalModels.download(httpClient: _ThrowingClient());
+      expect(await owner.isAvailable(downloadFile), isTrue);
+      expectVerified(downloadFile, await owner.load(downloadFile));
+      await owner.remove(downloadFile);
       expect(await models.isAvailable(downloadFile), isFalse);
     });
 
@@ -304,6 +380,26 @@ Future<DogModelException> _failure(Future<Object?> future) async {
 }
 
 /// A real HTTP client that records the URLs it requests.
+/// The app's real asset bundle with the model files in
+/// assets/dog_detection/models/ (the layout before the animal files moved
+/// to their owner's folder) and nothing in assets/animal_detection/models/.
+class _OldLayoutBundle extends CachingAssetBundle {
+  final List<String> served = [];
+
+  @override
+  Future<ByteData> load(String key) async {
+    if (key.startsWith('$dogFolder/')) {
+      final name = key.substring(dogFolder.length + 1);
+      served.add(key);
+      final owner = DogModels.files.firstWhere((f) => f.name == name).package;
+      return rootBundle.load(
+        '${owner == 'dog_detection' ? dogFolder : animalFolder}/$name',
+      );
+    }
+    throw FlutterError('Unable to load asset: "$key".');
+  }
+}
+
 class _CountingClient extends http.BaseClient {
   final http.Client _inner = http.Client();
   final List<Uri> urls = [];

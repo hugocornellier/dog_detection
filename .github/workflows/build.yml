@@ -88,7 +88,9 @@ jobs:
       - name: Cache model files
         uses: actions/cache@v6
         with:
-          path: example/assets/dog_detection/models
+          path: |
+            example/assets/dog_detection/models
+            example/assets/animal_detection/models
           key: dog_detection-models-${{ hashFiles('lib/src/model_loading/dog_detection_model_manifest.dart') }}
 
       # The package ships no model files. Mode A: with no flags the command
@@ -110,7 +112,10 @@ jobs:
             echo "::warning::download_models failed (try $try), downloading again in 30 s"
             sleep 30
           done
-          test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 6
+          # The two dog files in its folder, the four animal_detection files in
+          # animal_detection's folder (shared with that package).
+          test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 2
+          test "$(ls assets/animal_detection/models/*.tflite | wc -l)" -eq 4
 
       # A corrupt NDK download ("Error reading Zip content") fails every later
       # Gradle build, so purge the NDK before each retry.
@@ -158,7 +163,9 @@ jobs:
       - name: Cache model files
         uses: actions/cache@v6
         with:
-          path: example/assets/dog_detection/models
+          path: |
+            example/assets/dog_detection/models
+            example/assets/animal_detection/models
           key: dog_detection-models-${{ hashFiles('lib/src/model_loading/dog_detection_model_manifest.dart') }}
 
       # The package ships no model files. Mode A: with no flags the command
@@ -180,7 +187,10 @@ jobs:
             echo "::warning::download_models failed (try $try), downloading again in 30 s"
             sleep 30
           done
-          test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 6
+          # The two dog files in its folder, the four animal_detection files in
+          # animal_detection's folder (shared with that package).
+          test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 2
+          test "$(ls assets/animal_detection/models/*.tflite | wc -l)" -eq 4
 
       - name: Build iOS (no codesign)
         run: flutter build ios --debug --no-codesign
@@ -208,7 +218,9 @@ jobs:
       - name: Cache model files
         uses: actions/cache@v6
         with:
-          path: example/assets/dog_detection/models
+          path: |
+            example/assets/dog_detection/models
+            example/assets/animal_detection/models
           key: dog_detection-models-${{ hashFiles('lib/src/model_loading/dog_detection_model_manifest.dart') }}
 
       # The package ships no model files. Mode A: with no flags the command
@@ -230,7 +242,10 @@ jobs:
             echo "::warning::download_models failed (try $try), downloading again in 30 s"
             sleep 30
           done
-          test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 6
+          # The two dog files in its folder, the four animal_detection files in
+          # animal_detection's folder (shared with that package).
+          test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 2
+          test "$(ls assets/animal_detection/models/*.tflite | wc -l)" -eq 4
 
       - name: Build macOS
         run: flutter build macos --debug
@@ -246,10 +261,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # flutter_litert's apt-install action: without the Microsoft apt
+      # sources, with retries and time limits, and from another Ubuntu mirror
+      # when the runner's own one fails (an ubuntu-26.04 image on 2026-12-09
+      # fetched no Ubuntu index at all: "Unable to locate package").
       - name: Install Linux dependencies
-        run: |
-          sudo apt-get update -y
-          sudo apt-get install -y ninja-build libgtk-3-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+        uses: ./.github/actions/apt-install
+        with:
+          packages: ninja-build libgtk-3-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
       - uses: subosito/flutter-action@v2
         with:
@@ -282,7 +301,9 @@ jobs:
       - name: Cache model files
         uses: actions/cache@v6
         with:
-          path: example/assets/dog_detection/models
+          path: |
+            example/assets/dog_detection/models
+            example/assets/animal_detection/models
           key: dog_detection-models-${{ hashFiles('lib/src/model_loading/dog_detection_model_manifest.dart') }}
 
       # The package ships no model files. Mode A: with no flags the command
@@ -304,7 +325,10 @@ jobs:
             echo "::warning::download_models failed (try $try), downloading again in 30 s"
             sleep 30
           done
-          test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 6
+          # The two dog files in its folder, the four animal_detection files in
+          # animal_detection's folder (shared with that package).
+          test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 2
+          test "$(ls assets/animal_detection/models/*.tflite | wc -l)" -eq 4
 
       - name: Build Linux
         run: flutter build linux --debug
@@ -383,7 +407,9 @@ jobs:
       - name: Cache model files
         uses: actions/cache@v6
         with:
-          path: example/assets/dog_detection/models
+          path: |
+            example/assets/dog_detection/models
+            example/assets/animal_detection/models
           key: dog_detection-models-${{ hashFiles('lib/src/model_loading/dog_detection_model_manifest.dart') }}
 
       # The package ships no model files. Mode A: with no flags the command
@@ -405,7 +431,10 @@ jobs:
             echo "::warning::download_models failed (try $try), downloading again in 30 s"
             sleep 30
           done
-          test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 6
+          # The two dog files in its folder, the four animal_detection files in
+          # animal_detection's folder (shared with that package).
+          test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 2
+          test "$(ls assets/animal_detection/models/*.tflite | wc -l)" -eq 4
 
       - name: Build Windows
         run: flutter build windows --debug

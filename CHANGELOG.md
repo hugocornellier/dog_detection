@@ -18,8 +18,9 @@ but it is now stated at the top of the README and in the pub.dev description.
   `dart run dog_detection:download_models` in your app: it finds the models
   your code uses (the dog face models and, in `full` and `poseOnly` modes,
   animal_detection's body detector, species classifier and pose model),
-  downloads them into `assets/dog_detection/models/` (SHA-256 checked) and
-  adds that folder to your `pubspec.yaml`. Without it, `initialize()` throws a
+  downloads them (SHA-256 checked) and adds their folders to your
+  `pubspec.yaml`: the dog face models to `assets/dog_detection/models/`, the
+  animal_detection files to `assets/animal_detection/models/`. Without it, `initialize()` throws a
   `DogModelException` (`notBundled`) that gives the exact command.
 * `DogDetector.initialize()` and `DogDetector.create()` take
   `DogModels? models` (default `DogModels.bundled()`) and no longer take
@@ -67,6 +68,14 @@ but it is now stated at the top of the README and in the pub.dev description.
   (repeatable), `--no-pubspec`.
 * `DogDetector.modelFilesFor(mode:, poseModel:, landmarkModel:)`: the files a
   configuration loads (`faceOnly` mode: only the two face models).
+* The animal_detection files are kept once, in animal_detection's own folder,
+  so an app that also uses cat_detection or animal_detection bundles and
+  downloads them only once: the command writes them to
+  `assets/animal_detection/models/` (skipping a file another package already
+  wrote with the right SHA-256), `DogModels.bundled()` reads them from there
+  first and then from `assets/dog_detection/models/`, and runtime downloads
+  share animal_detection's cache. See "Using several detection packages
+  together" in the README.
 * The model notices (`NOTICE`) are added to Flutter's licence page
   (`showLicensePage`) under "dog_detection models" on the first model load.
 

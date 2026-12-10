@@ -15,6 +15,9 @@ dependencies:
   flutter_litert: ^4.1.1
   dog_detection:
     path: ../
+  # Only for the model-loading test: animal_detection's own provider reads
+  # the animal files dog_detection bundles and caches.
+  animal_detection: ^5.0.0
   image_picker: ^1.2.1
   file_selector: ^1.1.0
   file_selector_macos: ^0.9.5
@@ -58,5 +61,8 @@ flutter:
     - integration_test/reference_data.json
     - integration_test/test_images/
     - integration_test/test_images/dachshund/
-    # Filled by `dart run dog_detection:download_models` (see README).
+    # Filled by `dart run dog_detection:download_models` (see README): the
+    # dog files, and the animal_detection files in animal_detection's own
+    # folder (shared with that package).
     - assets/dog_detection/models/
+    - assets/animal_detection/models/

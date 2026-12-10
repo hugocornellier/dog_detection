@@ -50,6 +50,8 @@ app.*.map.json
 # Model files fetched by `dart run dog_detection:download_models`.
 /assets/dog_detection/models/*
 !/assets/dog_detection/models/.gitkeep
+/assets/animal_detection/models/*
+!/assets/animal_detection/models/.gitkeep
 
 # Resolved by `flutter pub get` in CI.
 pubspec.lock
