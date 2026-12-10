@@ -101,7 +101,15 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run dog_detection:download_models
+          # A GitHub release 5xx burst can outlast the core's own retries, and the
+          # SuperAnimal files have no second host. The command skips files already
+          # correct, so a later try fetches only what is missing.
+          for try in 1 2 3; do
+            dart run dog_detection:download_models && break
+            if [ "$try" -eq 3 ]; then exit 1; fi
+            echo "::warning::download_models failed (try $try), downloading again in 30 s"
+            sleep 30
+          done
           test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 6
 
       # A corrupt NDK download ("Error reading Zip content") fails every later
@@ -163,7 +171,15 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run dog_detection:download_models
+          # A GitHub release 5xx burst can outlast the core's own retries, and the
+          # SuperAnimal files have no second host. The command skips files already
+          # correct, so a later try fetches only what is missing.
+          for try in 1 2 3; do
+            dart run dog_detection:download_models && break
+            if [ "$try" -eq 3 ]; then exit 1; fi
+            echo "::warning::download_models failed (try $try), downloading again in 30 s"
+            sleep 30
+          done
           test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 6
 
       - name: Build iOS (no codesign)
@@ -205,7 +221,15 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run dog_detection:download_models
+          # A GitHub release 5xx burst can outlast the core's own retries, and the
+          # SuperAnimal files have no second host. The command skips files already
+          # correct, so a later try fetches only what is missing.
+          for try in 1 2 3; do
+            dart run dog_detection:download_models && break
+            if [ "$try" -eq 3 ]; then exit 1; fi
+            echo "::warning::download_models failed (try $try), downloading again in 30 s"
+            sleep 30
+          done
           test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 6
 
       - name: Build macOS
@@ -271,7 +295,15 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run dog_detection:download_models
+          # A GitHub release 5xx burst can outlast the core's own retries, and the
+          # SuperAnimal files have no second host. The command skips files already
+          # correct, so a later try fetches only what is missing.
+          for try in 1 2 3; do
+            dart run dog_detection:download_models && break
+            if [ "$try" -eq 3 ]; then exit 1; fi
+            echo "::warning::download_models failed (try $try), downloading again in 30 s"
+            sleep 30
+          done
           test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 6
 
       - name: Build Linux
@@ -332,7 +364,15 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run dog_detection:download_models
+          # A GitHub release 5xx burst can outlast the core's own retries, and the
+          # SuperAnimal files have no second host. The command skips files already
+          # correct, so a later try fetches only what is missing.
+          for try in 1 2 3; do
+            dart run dog_detection:download_models && break
+            if [ "$try" -eq 3 ]; then exit 1; fi
+            echo "::warning::download_models failed (try $try), downloading again in 30 s"
+            sleep 30
+          done
           test "$(ls assets/dog_detection/models/*.tflite | wc -l)" -eq 6
 
       - name: Build Windows
