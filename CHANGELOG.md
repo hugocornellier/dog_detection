@@ -1,3 +1,129 @@
+## 5.0.0
+
+The package no longer ships its model files (the pub archive drops 29 MB),
+and it no longer gets animal_detection's files from animal_detection's
+package assets either. By default an app bundles the models its code uses at
+build time with one command, which covers the animal_detection files of the
+body modes too, and `initialize()` reads them with no network at runtime.
+Runtime downloads, mixes and custom sources are opt-in. See "Getting the
+models" in the README.
+
+**Non-commercial use only.** The dog face models are CC BY-NC 4.0 and the body
+models are the SuperAnimal models (academic, non-commercial). This is not new,
+but it is now stated at the top of the README and in the pub.dev description.
+
+### Breaking
+
+* The `.tflite` files are no longer package assets. Run
+  `dart run dog_detection:download_models` in your app: it finds the models
+  your code uses (the dog face models and, in `full` and `poseOnly` modes,
+  animal_detection's body detector, species classifier and pose model),
+  downloads them (SHA-256 checked) and adds their folders to your
+  `pubspec.yaml`: the dog face models to `assets/dog_detection/models/`, the
+  animal_detection files to `assets/animal_detection/models/`. Without it, `initialize()` throws a
+  `DogModelException` (`notBundled`) that gives the exact command.
+* `DogDetector.initialize()` and `DogDetector.create()` take
+  `DogModels? models` (default `DogModels.bundled()`) and no longer take
+  `onDownloadProgress`. For progress, use
+  `DogModels.download().download(files, onProgress: ...)`.
+* HRNet is no longer downloaded on demand by default: bundle it like the other
+  models, or opt in with `DogModels.download()` or
+  `DogModels.bundledThenDownload()`. The old HRNet cache folder is no longer
+  read and is left on disk.
+* Removed: `DogDetector.isHrnetCached()` and the `ModelDownloader` re-export.
+  Use `DogModels.download()` (`isAvailable`, `missing`, `download`, `remove`,
+  `clearCache`).
+* Depends on animal_detection 5.0.0, which made the same change.
+
+### Added
+
+* `DogModels`, the one way the detector gets its model files, for this
+  package's files and the animal_detection files it runs:
+  * `DogModels.bundled({directory, bundle})` (default): app assets only,
+    never the network.
+  * `DogModels.download({hosts, allowedModels, cacheDirectory,
+    attemptsPerHost, timeout, httpClient})`: downloads, verifies and caches
+    files, trying each host in order with retries (1 s, 2 s, 4 s backoff).
+    Default hosts: each file's GitHub `models-v1` release, then its Hugging
+    Face mirror when it has one (on the web: `raw.githubusercontent.com`,
+    then Hugging Face, both with CORS).
+  * `DogModels.bundledThenDownload({...})`: bundled files first, then the
+    files in `allowedModels` downloaded; anything else fails with
+    `notAllowed`, without network.
+  * `DogModels.custom(load)`: bytes from your own source.
+  * Instance methods `load`, `missing`, `download(files, onProgress:)`
+    (overall progress, its last event always reaches a fraction of 1.0),
+    `isAvailable`, `remove`, `clearCache`; statics `DogModels.files` (name,
+    size, SHA-256, description) and `DogModels.defaultHosts`.
+* `DogModelException` with `reason` (`ModelErrorReason`: `notBundled`,
+  `notAllowed`, `offline`, `timeout`, `notFound`, `httpError`,
+  `checksumMismatch`, `cacheWriteFailed`), `file`, `attempts` and a message
+  whose first line sums up every attempt and then says what to fix.
+* `ModelDownloadProgress` (file, file index and count, file and total bytes,
+  `fraction`).
+* `dart run dog_detection:download_models`: with no flags it scans your
+  `lib/` for the dog_detection API you use and bundles only those models,
+  printing why (a non-constant choice bundles every model it could need).
+  Flags: `--models a,b`, `--all`, `--list`, `--out`, `--force`, `--host <url>`
+  (repeatable), `--no-pubspec`.
+* `DogDetector.modelFilesFor(mode:, poseModel:, landmarkModel:)`: the files a
+  configuration loads (`faceOnly` mode: only the two face models).
+* The animal_detection files are kept once, in animal_detection's own folder,
+  so an app that also uses cat_detection or animal_detection bundles and
+  downloads them only once: the command writes them to
+  `assets/animal_detection/models/` (skipping a file another package already
+  wrote with the right SHA-256), `DogModels.bundled()` reads them from there
+  first and then from `assets/dog_detection/models/`, and runtime downloads
+  share animal_detection's cache. See "Using several detection packages
+  together" in the README.
+* The model notices (`NOTICE`) are added to Flutter's licence page
+  (`showLicensePage`) under "dog_detection models" on the first model load.
+
+### Licences
+
+* **Non-commercial use is now stated at the top of the README and in the
+  pub.dev description**, not only in the License section. The dog face
+  models are CC BY-NC 4.0 (as the DogFLW authors asked), and nothing about
+  them changed.
+* **Model sources and licences are now documented file by file**, including
+  the animal_detection files this package runs, which earlier versions did not
+  mention: in `full` and `poseOnly` modes the body detector and pose models are
+  animal_detection's SuperAnimal models (academic, non-commercial only; cite
+  Ye et al., Nature Communications 15, 5165 (2024)), and the species
+  classifier is torchvision's (BSD-3-Clause, ImageNet terms may apply).
+  `NOTICE` now covers them and no longer refers to `assets/models/` paths.
+* **Corrected: the Hugging Face weights repository holds one variant per
+  model**, not an additional "higher-accuracy variant" as the README said.
+* Commercial use would need permission for the dog face models (the
+  DogFLW authors) and, in body modes, for the SuperAnimal models (the
+  Mathis Laboratory and EPFL). `faceOnly` mode does not run the SuperAnimal
+  models.
+
+### Migration from 4.x
+
+* Run `dart run dog_detection:download_models` once in your app (again
+  whenever you change which models your code uses), then keep calling
+  `initialize()` as before. That is all most apps need.
+* You used `onDownloadProgress` or `isHrnetCached()` to fetch HRNet at
+  runtime: bundle it instead (the command above does it when your code uses
+  `AnimalPoseModel.hrnet`), or keep it a runtime download:
+
+  ```dart
+  final models = DogModels.bundledThenDownload(
+    allowedModels: {'superanimal_hrnet_w32_float16.tflite'},
+  );
+  await models.download(
+    DogDetector.modelFilesFor(poseModel: AnimalPoseModel.hrnet),
+    onProgress: (p) => print(p.fraction),
+  );
+  await detector.initialize(models: models);
+  ```
+
+  Runtime downloads need the `INTERNET` permission in Android release builds
+  and the `com.apple.security.network.client` entitlement on sandboxed macOS.
+* You imported `ModelDownloader` from this package: use `DogModels.download()`
+  instead.
+
 ## 4.2.0
 
 * Remove the unused `android/` Gradle project. Android support is pure Dart

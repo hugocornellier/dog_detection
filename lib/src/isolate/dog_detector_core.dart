@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:opencv_dart/opencv_dart.dart' as cv;
 import 'package:animal_detection/animal_detection.dart';
 import 'package:animal_detection/animal_detection_core.dart';
+import '../dog_model_files.dart';
 import '../types.dart';
 
 /// On-device dog detection using a unified multi-stage TensorFlow Lite pipeline.
@@ -210,8 +211,7 @@ class DogDetectorCore {
 
       _localizer = FaceLocalizerModel(
         inputSize: _localizerInputSize,
-        modelPath:
-            'packages/dog_detection/assets/models/dog_face_localizer.tflite',
+        modelPath: dogFaceLocalizerModelFile,
       );
       if (useCompiledModel) {
         try {
@@ -228,8 +228,7 @@ class DogDetectorCore {
           _localizer!.dispose();
           _localizer = FaceLocalizerModel(
             inputSize: _localizerInputSize,
-            modelPath:
-                'packages/dog_detection/assets/models/dog_face_localizer.tflite',
+            modelPath: dogFaceLocalizerModelFile,
           );
           await _localizer!.initializeFromBuffer(
             localizerBytes,
@@ -248,8 +247,7 @@ class DogDetectorCore {
       _lm = LandmarkModelRunnerBase(
         inputSize: _landmarkInputSize,
         numLandmarks: numDogLandmarks,
-        modelPath:
-            'packages/dog_detection/assets/models/dog_face_landmarks_full.tflite',
+        modelPath: dogFaceLandmarksFullModelFile,
         poolSize: interpreterPoolSize,
       );
       if (useCompiledModel) {
@@ -268,8 +266,7 @@ class DogDetectorCore {
           _lm = LandmarkModelRunnerBase(
             inputSize: _landmarkInputSize,
             numLandmarks: numDogLandmarks,
-            modelPath:
-                'packages/dog_detection/assets/models/dog_face_landmarks_full.tflite',
+            modelPath: dogFaceLandmarksFullModelFile,
             poolSize: interpreterPoolSize,
           );
           await _lm!.initializeFromBuffer(

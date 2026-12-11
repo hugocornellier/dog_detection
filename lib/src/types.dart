@@ -17,9 +17,9 @@ import 'package:animal_detection/animal_detection.dart';
 
 /// Dog landmark model variant for landmark extraction.
 ///
-/// - [full]: Single model at 384px input resolution (bundled, ~11MB).
+/// - [full]: Single model at 384px input resolution (~11MB).
 enum DogLandmarkModel {
-  /// Full model at 384px input resolution (bundled with the package).
+  /// Full model at 384px input resolution (`dog_face_landmarks_full.tflite`).
   full,
 }
 

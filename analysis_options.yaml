@@ -1,4 +1,8 @@
 analyzer:
+  # TODO: re-pin to animal_detection: ^5.0.0 once published, then delete
+  # `errors:`. Until then animal_detection is a git dependency.
+  errors:
+    invalid_dependency: ignore
   exclude:
     - build/**
     - android/**
@@ -6,6 +10,7 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+    - test_harness/**
 include: package:flutter_lints/flutter.yaml
 
 linter:
