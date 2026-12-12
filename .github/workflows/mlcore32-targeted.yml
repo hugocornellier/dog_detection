@@ -31,18 +31,17 @@ jobs:
           flutter test test/model_loading/
           test/dog_detection_models_test.dart
           test/model_usage_map_test.dart
+          test/model_notice_test.dart
       - name: Model loading unit tests (Chrome)
         timeout-minutes: 15
         run: >-
           flutter test --platform chrome test/model_loading/
           test/dog_detection_models_test.dart
-          test/model_usage_map_test.dart
       - name: Model loading unit tests (Chrome, dart2wasm)
         timeout-minutes: 15
         run: >-
           flutter test --platform chrome --wasm test/model_loading/
           test/dog_detection_models_test.dart
-          test/model_usage_map_test.dart
 
   web:
     name: Model loading Web (${{ matrix.rep }})
