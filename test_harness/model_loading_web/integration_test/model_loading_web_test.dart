@@ -17,17 +17,18 @@
 // public dog_detection.dart library needs FFI.
 // ignore_for_file: implementation_imports
 
+import 'dart:js_interop';
+
 import 'package:animal_detection/src/model_loading/animal_detection_model_loading.dart'
     as animal
-    show AnimalModels;
+    show AnimalModels, ModelFetchResponse, ModelFetcher;
+import 'package:dog_detection/src/model_loading/core/model_sha256.dart';
 import 'package:dog_detection/src/model_loading/dog_detection_model_loading.dart';
 import 'package:flutter/services.dart';
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:web/web.dart' as web;
 
 /// A file the harness bundles (dog_detection's own, on GitHub and
 /// Hugging Face).
@@ -71,13 +72,18 @@ const String animalFolder = 'assets/animal_detection/models';
 void expectVerified(String name, Uint8List bytes) {
   final entry = DogModels.files.firstWhere((f) => f.name == name);
   expect(bytes.length, entry.sizeBytes, reason: name);
-  expect(sha256.convert(bytes).toString(), entry.sha256, reason: name);
+  expect(sha256Hex(bytes), entry.sha256, reason: name);
 }
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  Future<void> clearDownloads() => DogModels.download().clearCache();
+  // DogModels.clearCache() removes only dog_detection's own files, so the
+  // animal_detection files it downloaded are cleared by their owner.
+  Future<void> clearDownloads() async {
+    await DogModels.download().clearCache();
+    await animal.AnimalModels.download().clearCache();
+  }
 
   test('runs in a browser', () {
     expect(kIsWeb, isTrue);
@@ -168,9 +174,8 @@ void main() {
     tearDown(clearDownloads);
 
     test('download with progress, cache, remove and clearCache', () async {
-      final client = _CountingClient();
-      addTearDown(client.close);
-      final models = DogModels.download(httpClient: client);
+      final fetcher = _CountingFetcher();
+      final models = DogModels.download(fetcher: fetcher);
       final names = [bundledFile, downloadFile];
       expect(await models.missing(names), names);
 
@@ -178,6 +183,16 @@ void main() {
       await models.download(names, onProgress: events.add).timeout(_noHang);
       expect(events.last.fraction, 1.0);
       expect(events.last.bytes, events.last.totalBytes);
+      // fetch's body is read with a stream reader: progress moves while
+      // each file arrives.
+      for (final name in names) {
+        final partial = events.where(
+          (e) => e.file == name && e.fileBytes < e.fileTotal,
+        );
+        expect(partial.length, greaterThan(1), reason: '$name progress');
+      }
+      // The web cache is Cache Storage, not a folder.
+      expect(await models.debugCacheDirectory(bundledFile), isNull);
       for (var i = 1; i < events.length; i++) {
         expect(
           events[i].fraction,
@@ -185,48 +200,64 @@ void main() {
         );
       }
       // The first default web host: raw.githubusercontent.com, with CORS.
-      expect(client.urls.map((u) => u.host).toSet(), {
+      expect(fetcher.urls.map((u) => u.host).toSet(), {
         'raw.githubusercontent.com',
       });
       expect(await models.missing(names), isEmpty);
 
-      // Served from the browser cache: a client that throws is never used.
-      final offline = DogModels.download(httpClient: _ThrowingClient());
+      // Served from the browser cache: a fetcher that throws is never used.
+      final offline = DogModels.download(fetcher: _ThrowingFetcher());
       expectVerified(bundledFile, await offline.load(bundledFile));
       expectVerified(downloadFile, await offline.load(downloadFile));
 
-      await models.remove(bundledFile);
-      expect(await models.isAvailable(bundledFile), isFalse);
-      expect(await models.isAvailable(downloadFile), isTrue);
-      await models.clearCache();
+      await models.remove(downloadFile);
       expect(await models.isAvailable(downloadFile), isFalse);
+      expect(await models.isAvailable(bundledFile), isTrue);
+      // clearCache removes only the package's model entries: another entry
+      // in the same Cache Storage cache stays.
+      final version = DogModels.files
+          .firstWhere((f) => f.package == 'dog_detection')
+          .version;
+      final cache = await web.window.caches
+          .open('dog_detection-$version')
+          .toDart;
+      const foreignKey = 'https://model-cache.invalid/app_entry.txt';
+      await cache.put(foreignKey.toJS, web.Response('kept'.toJS)).toDart;
+      await models.clearCache();
+      expect(await models.isAvailable(bundledFile), isFalse);
+      expect(await cache.match(foreignKey.toJS).toDart, isNotNull);
+      await cache.delete(foreignKey.toJS).toDart;
     });
 
     test('the browser cache is shared with animal_detection', () async {
-      final client = _CountingClient();
-      addTearDown(client.close);
-      final models = DogModels.download(httpClient: client);
+      final fetcher = _CountingFetcher();
+      final models = DogModels.download(fetcher: fetcher);
       expectVerified(
         downloadFile,
         await models.load(downloadFile).timeout(_noHang),
       );
-      expect(client.requests, 1);
-      final owner = animal.AnimalModels.download(httpClient: _ThrowingClient());
+      expect(fetcher.requests, 1);
+      final owner = animal.AnimalModels.download(
+        fetcher: _AnimalThrowingFetcher(),
+      );
       expect(await owner.isAvailable(downloadFile), isTrue);
       expectVerified(downloadFile, await owner.load(downloadFile));
+      // DogModels.clearCache() leaves animal_detection's files alone.
+      await models.clearCache();
+      expect(await owner.isAvailable(downloadFile), isTrue);
+      expect(await models.isAvailable(downloadFile), isTrue);
       await owner.remove(downloadFile);
       expect(await models.isAvailable(downloadFile), isFalse);
     });
 
     test('concurrent loads of one file share one download', () async {
-      final client = _CountingClient();
-      addTearDown(client.close);
-      final models = DogModels.download(httpClient: client);
+      final fetcher = _CountingFetcher();
+      final models = DogModels.download(fetcher: fetcher);
       final results = await Future.wait([
         models.load(bundledFile),
         models.load(bundledFile),
       ]).timeout(_noHang);
-      expect(client.requests, 1);
+      expect(fetcher.requests, 1);
       for (final bytes in results) {
         expectVerified(bundledFile, bytes);
       }
@@ -238,23 +269,22 @@ void main() {
     tearDown(clearDownloads);
 
     test('one bundled, one downloaded, one excluded (notAllowed)', () async {
-      final client = _CountingClient();
-      addTearDown(client.close);
+      final fetcher = _CountingFetcher();
       final models = DogModels.bundledThenDownload(
         allowedModels: {downloadFile},
-        httpClient: client,
+        fetcher: fetcher,
       );
       expectVerified(bundledFile, await models.load(bundledFile));
-      expect(client.requests, 0, reason: 'bundled: no download');
+      expect(fetcher.requests, 0, reason: 'bundled: no download');
       expectVerified(
         downloadFile,
         await models.load(downloadFile).timeout(_noHang),
       );
-      expect(client.requests, 1, reason: 'downloaded');
+      expect(fetcher.requests, 1, reason: 'downloaded');
       final error = await _failure(models.load(excludedFile));
       expect(error.reason, ModelErrorReason.notAllowed);
       expect(error.file, excludedFile);
-      expect(client.requests, 1, reason: 'excluded: no network');
+      expect(fetcher.requests, 1, reason: 'excluded: no network');
     });
   });
 
@@ -274,13 +304,10 @@ void main() {
     tearDown(clearDownloads);
 
     test('wrong bytes from a custom host fail with checksumMismatch', () async {
-      final wrong = MockClient(
-        (request) async => http.Response.bytes(List.filled(1000, 7), 200),
-      );
       final models = DogModels.download(
         hosts: const ['https://models.example.com/dog'],
         attemptsPerHost: 2,
-        httpClient: wrong,
+        fetcher: _WrongBytesFetcher(),
       );
       final error = await _failure(models.load(bundledFile));
       expect(error.reason, ModelErrorReason.checksumMismatch);
@@ -289,46 +316,43 @@ void main() {
     });
 
     test('Hugging Face alone serves its file (CORS)', () async {
-      final client = _CountingClient();
-      addTearDown(client.close);
+      final fetcher = _CountingFetcher();
       final models = DogModels.download(
         hosts: [huggingFaceHost],
-        httpClient: client,
+        fetcher: fetcher,
       );
       expectVerified(
         downloadFile,
         await models.load(downloadFile).timeout(_noHang),
       );
-      expect(client.urls.single.host, 'huggingface.co');
+      expect(fetcher.urls.single.host, 'huggingface.co');
     });
 
     test('an unreachable first host falls back to Hugging Face', () async {
-      final client = _CountingClient();
-      addTearDown(client.close);
+      final fetcher = _CountingFetcher();
       final models = DogModels.download(
         hosts: [unreachableHost, huggingFaceHost],
         attemptsPerHost: 1,
-        httpClient: client,
+        fetcher: fetcher,
       );
       expectVerified(
         downloadFile,
         await models.load(downloadFile).timeout(_noHang),
       );
-      expect(client.urls.map((u) => u.host), ['127.0.0.1', 'huggingface.co']);
+      expect(fetcher.urls.map((u) => u.host), ['127.0.0.1', 'huggingface.co']);
     });
 
     test('a 404 on the first host falls back to Hugging Face', () async {
-      final client = _CountingClient();
-      addTearDown(client.close);
+      final fetcher = _CountingFetcher();
       final models = DogModels.download(
         hosts: [missingFolderHost, huggingFaceHost],
-        httpClient: client,
+        fetcher: fetcher,
       );
       expectVerified(
         downloadFile,
         await models.load(downloadFile).timeout(_noHang),
       );
-      expect(client.urls.map((u) => u.host), [
+      expect(fetcher.urls.map((u) => u.host), [
         'raw.githubusercontent.com',
         'huggingface.co',
       ]);
@@ -341,19 +365,18 @@ void main() {
     });
 
     test('Hugging Face alone serves an own file (CORS)', () async {
-      final client = _CountingClient();
-      addTearDown(client.close);
+      final fetcher = _CountingFetcher();
       final models = DogModels.download(
         hosts: [huggingFaceHost],
-        httpClient: client,
+        fetcher: fetcher,
       );
       expectVerified(
         bundledFile,
         await models.load(bundledFile).timeout(_noHang),
       );
-      expect(client.urls.single.host, 'huggingface.co');
+      expect(fetcher.urls.single.host, 'huggingface.co');
       expect(
-        client.urls.single.path,
+        fetcher.urls.single.path,
         startsWith('/hugocornellier/dog_detection-models/'),
       );
     });
@@ -379,7 +402,6 @@ Future<DogModelException> _failure(Future<Object?> future) async {
   return error! as DogModelException;
 }
 
-/// A real HTTP client that records the URLs it requests.
 /// The app's real asset bundle with the model files in
 /// assets/dog_detection/models/ (the layout before the animal files moved
 /// to their owner's folder) and nothing in assets/animal_detection/models/.
@@ -400,25 +422,41 @@ class _OldLayoutBundle extends CachingAssetBundle {
   }
 }
 
-class _CountingClient extends http.BaseClient {
-  final http.Client _inner = http.Client();
+/// The built-in fetcher, recording the URLs it requests.
+class _CountingFetcher extends ModelFetcher {
+  final ModelFetcher _inner = ModelFetcher.platform();
   final List<Uri> urls = [];
 
   int get requests => urls.length;
 
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) {
-    urls.add(request.url);
-    return _inner.send(request);
+  Future<ModelFetchResponse> get(Uri uri) {
+    urls.add(uri);
+    return _inner.get(uri);
   }
-
-  @override
-  void close() => _inner.close();
 }
 
-/// A client that fails every request, to prove a load used no network.
-class _ThrowingClient extends http.BaseClient {
+/// A fetcher that fails every request, to prove a load used no network.
+class _ThrowingFetcher extends ModelFetcher {
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) =>
-      throw StateError('network used for ${request.url}');
+  Future<ModelFetchResponse> get(Uri uri) =>
+      throw StateError('network used for $uri');
+}
+
+/// A fetcher that answers every request with 1000 wrong bytes.
+class _WrongBytesFetcher extends ModelFetcher {
+  @override
+  Future<ModelFetchResponse> get(Uri uri) async => ModelFetchResponse(
+    statusCode: 200,
+    contentLength: 1000,
+    body: Stream.value(List.filled(1000, 7)),
+  );
+}
+
+/// [_ThrowingFetcher] for animal_detection's provider (each package has its
+/// own copy of the model loading core, so its own ModelFetcher type).
+class _AnimalThrowingFetcher extends animal.ModelFetcher {
+  @override
+  Future<animal.ModelFetchResponse> get(Uri uri) =>
+      throw StateError('network used for $uri');
 }
