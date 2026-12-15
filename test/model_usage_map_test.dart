@@ -2,9 +2,9 @@
 // detector configuration loads (DogDetector.modelFilesFor).
 
 import 'package:dog_detection/src/dog_model_files.dart';
-import 'package:dog_detection/src/model_loading/core/model_usage_scanner.dart';
 import 'package:dog_detection/src/model_loading/dog_detection_model_manifest.dart';
 import 'package:dog_detection/src/types.dart';
+import 'package:flutter_litert/model_loading_manifest.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 List<String> _sorted(Iterable<String> files) => files.toList()..sort();

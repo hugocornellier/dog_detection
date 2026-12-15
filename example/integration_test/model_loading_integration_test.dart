@@ -20,9 +20,9 @@
 
 import 'dart:io';
 
-import 'package:dog_detection/src/model_loading/core/model_sha256.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_litert/model_loading.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:dog_detection/dog_detection.dart';
