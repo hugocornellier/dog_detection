@@ -103,6 +103,18 @@ void main() {
   }
 
   testWidgets('landmark model across delegates, on device', (tester) async {
+    // The variants are gitignored, so a clean checkout (CI) does not have them.
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    final bundled = manifest.listAssets();
+    final missing = variants.values.where((v) => !bundled.contains(v)).toList();
+    if (missing.isNotEmpty) {
+      markTestSkipped(
+        'Not bundled: ${missing.join(', ')}. '
+        'See assets/gpubench/README.md to generate them.',
+      );
+      return;
+    }
+
     final input = makeInput();
     final lines = <String>[];
     lines.add('');
