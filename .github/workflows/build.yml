@@ -481,7 +481,7 @@ jobs:
       - name: Download models
         working-directory: example
         shell: bash
-        timeout-minutes: 30
+        timeout-minutes: 60
         run: |
           # A GitHub release 5xx burst can outlast the core's own retries, and the
           # SuperAnimal files have no second host. The command skips files already
