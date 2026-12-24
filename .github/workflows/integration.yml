@@ -150,6 +150,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The example's video player needs Xcode 26; the runner's default is 16.4.
+      - name: Select Xcode 26.3
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          test "$(xcodebuild -version | head -n 1)" = "Xcode 26.3"
+
       - uses: subosito/flutter-action@v2
         with:
           channel: ${{ matrix.flutter-channel }}
@@ -277,11 +284,11 @@ jobs:
           channel: ${{ matrix.flutter-channel }}
           cache: true
 
-      - name: Select Xcode 16.4
+      - name: Select Xcode 26.3
         run: |
-          sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
           xcodebuild -version
-          test "$(xcodebuild -version | head -n 1)" = "Xcode 16.4"
+          test "$(xcodebuild -version | head -n 1)" = "Xcode 26.3"
 
       - name: Disable Swift Package Manager
         run: flutter config --no-enable-swift-package-manager
@@ -824,7 +831,7 @@ jobs:
       - name: Download models
         working-directory: example
         shell: bash
-        timeout-minutes: 30
+        timeout-minutes: 60
         run: |
           # A GitHub release 5xx burst can outlast the core's own retries, and the
           # SuperAnimal files have no second host. The command skips files already
