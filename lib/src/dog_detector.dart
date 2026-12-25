@@ -469,12 +469,15 @@ class DogDetector {
   }
 
   /// Detects dogs directly from a camera frame prepared by flutter_litert.
+  ///
+  /// Throws a [StateError] when the frame is too small or too thin, or when
+  /// scaling it down to [maxDim] would make it so.
   Future<List<Dog>> detectFromCameraFrame(
     CameraFrame frame, {
     int? maxDim,
   }) async {
     final worker = _requireWorker();
-    checkImageSize(frame.visibleWidth, frame.visibleHeight);
+    checkFrameSize(frame, maxDim);
     final result = await worker.sendRequest<List<dynamic>>(
       'detectCameraFrame',
       cameraFrameRpcFields(frame, {'maxDim': maxDim}),
