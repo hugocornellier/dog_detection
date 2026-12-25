@@ -302,6 +302,9 @@ class DogDetectorCore {
   }
 
   /// Detects dogs in an image from raw bytes.
+  ///
+  /// Returns an empty list when the bytes cannot be decoded or no dogs are found.
+  /// An error from the models is thrown.
   Future<List<Dog>> detect(Uint8List imageBytes) async {
     if (!_isInitialized) {
       throw StateError('DogDetector not initialized. Call initialize() first.');
