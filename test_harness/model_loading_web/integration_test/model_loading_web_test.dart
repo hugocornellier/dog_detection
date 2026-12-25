@@ -28,8 +28,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_litert/model_loading.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:integration_test/integration_test.dart';
 import 'package:web/web.dart' as web;
+
+import 'web_test_reporting.dart';
 
 /// A file the harness bundles (dog_detection's own, on GitHub and
 /// Hugging Face).
@@ -92,7 +93,7 @@ void expectVerified(String name, Uint8List bytes) {
 }
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  reportTestsToDriver();
 
   // DogModels.clearCache() removes only dog_detection's own files, so the
   // animal_detection files it downloaded are cleared by their owner.
