@@ -5,6 +5,7 @@ import 'package:opencv_dart/opencv_dart.dart' as cv;
 import 'package:animal_detection/animal_detection.dart';
 import 'package:animal_detection/animal_detection_core.dart';
 import '../dog_model_files.dart';
+import '../image_check.dart';
 import '../types.dart';
 
 /// On-device dog detection using a unified multi-stage TensorFlow Lite pipeline.
@@ -303,22 +304,15 @@ class DogDetectorCore {
 
   /// Detects dogs in an image from raw bytes.
   ///
-  /// Returns an empty list when the bytes cannot be decoded or no dogs are found.
-  /// An error from the models is thrown.
+  /// Returns an empty list when no dogs are found. Throws a [StateError] when the
+  /// bytes cannot be decoded or the image is too small or too thin. An error
+  /// from the models is thrown.
   Future<List<Dog>> detect(Uint8List imageBytes) async {
     if (!_isInitialized) {
       throw StateError('DogDetector not initialized. Call initialize() first.');
     }
-    // Only a failed decode means "no image, so no dogs". An error from the
-    // models must reach the caller: an empty list would look like a real answer.
-    final cv.Mat mat;
+    final mat = decodeImage(imageBytes);
     try {
-      mat = cv.imdecode(imageBytes, cv.IMREAD_COLOR);
-    } catch (_) {
-      return <Dog>[];
-    }
-    try {
-      if (mat.isEmpty) return <Dog>[];
       return await detectFromMat(
         mat,
         imageWidth: mat.cols,
@@ -338,6 +332,7 @@ class DogDetectorCore {
     if (!_isInitialized) {
       throw StateError('DogDetector not initialized. Call initialize() first.');
     }
+    checkImageSize(image.cols, image.rows);
 
     if (mode == DogDetectionMode.faceOnly) {
       return _detectFaceOnly(image, imageWidth, imageHeight);
@@ -426,7 +421,7 @@ class DogDetectorCore {
 
         final int cropW = cx2 - cx1;
         final int cropH = cy2 - cy1;
-        if (cropW >= 1 && cropH >= 1) {
+        if (isUsableImageSize(cropW, cropH)) {
           final expandedCrop = image.region(cv.Rect(cx1, cy1, cropW, cropH));
           try {
             // Detect face in the dog crop space
