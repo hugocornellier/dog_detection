@@ -415,6 +415,9 @@ class DogDetector {
   ///
   /// Decoding and inference both happen in the background isolate.
   ///
+  /// Returns an empty list when the bytes cannot be decoded as an image or no
+  /// dogs are found. An error from the models is thrown, not hidden.
+  ///
   /// Throws [StateError] if called before [initialize].
   Future<List<Dog>> detect(Uint8List imageBytes) async {
     final worker = _requireWorker();

@@ -306,22 +306,23 @@ class DogDetectorCore {
     if (!_isInitialized) {
       throw StateError('DogDetector not initialized. Call initialize() first.');
     }
+    // Only a failed decode means "no image, so no dogs". An error from the
+    // models must reach the caller: an empty list would look like a real answer.
+    final cv.Mat mat;
     try {
-      final mat = cv.imdecode(imageBytes, cv.IMREAD_COLOR);
-      if (mat.isEmpty) {
-        return <Dog>[];
-      }
-      try {
-        return await detectFromMat(
-          mat,
-          imageWidth: mat.cols,
-          imageHeight: mat.rows,
-        );
-      } finally {
-        mat.dispose();
-      }
-    } catch (e) {
+      mat = cv.imdecode(imageBytes, cv.IMREAD_COLOR);
+    } catch (_) {
       return <Dog>[];
+    }
+    try {
+      if (mat.isEmpty) return <Dog>[];
+      return await detectFromMat(
+        mat,
+        imageWidth: mat.cols,
+        imageHeight: mat.rows,
+      );
+    } finally {
+      mat.dispose();
     }
   }
 
