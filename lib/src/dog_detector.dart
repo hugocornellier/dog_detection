@@ -19,6 +19,7 @@ import 'package:animal_detection/animal_detection.dart'
         ModelHost;
 
 import 'dog_model_files.dart';
+import 'image_check.dart';
 import 'model_loading/dog_detection_models.dart';
 import 'model_notice.dart';
 import 'types.dart';
@@ -415,6 +416,11 @@ class DogDetector {
   ///
   /// Decoding and inference both happen in the background isolate.
   ///
+  /// Returns an empty list when no dogs are found. Throws a [StateError] when the
+  /// bytes cannot be decoded as an image, or when the image is too small or too
+  /// thin (a side under 2 pixels, or one side over 400 times the other). An
+  /// error from the models is thrown, not hidden.
+  ///
   /// Throws [StateError] if called before [initialize].
   Future<List<Dog>> detect(Uint8List imageBytes) async {
     final worker = _requireWorker();
@@ -445,6 +451,8 @@ class DogDetector {
     int? imageHeight,
   }) async {
     final worker = _requireWorker();
+    checkImageSize(image.cols, image.rows);
+    checkImageSize(imageWidth ?? image.cols, imageHeight ?? image.rows);
     // Mat.data ignores row stride, so a non-continuous Mat (e.g. an ROI view
     // from region()) would ship scrambled pixels. Pack it into a continuous
     // copy first; TransferableTypedData.fromList copies the bytes
@@ -461,11 +469,16 @@ class DogDetector {
   }
 
   /// Detects dogs directly from a camera frame prepared by flutter_litert.
+  ///
+  /// Throws a [StateError] when the frame is too small or too thin, or when
+  /// scaling it down to [maxDim] would make it so.
   Future<List<Dog>> detectFromCameraFrame(
     CameraFrame frame, {
     int? maxDim,
   }) async {
-    final result = await _requireWorker().sendRequest<List<dynamic>>(
+    final worker = _requireWorker();
+    checkFrameSize(frame, maxDim);
+    final result = await worker.sendRequest<List<dynamic>>(
       'detectCameraFrame',
       cameraFrameRpcFields(frame, {'maxDim': maxDim}),
     );
